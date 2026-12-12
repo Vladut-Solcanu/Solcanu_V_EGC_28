@@ -1,86 +1,82 @@
 using OpenTK.Mathematics;
-using OpenTK.Windowing.GraphicsLibraryFramework;
 
 namespace Egc;
 
-/// <summary>Cameră orbitală: se rotește în jurul unei ținte, păstrând privirea spre ea.</summary>
-public class OrbitCamera : Camera
+/// <summary>
+/// NOU (laboratorul 8): camera orbitală. Privește mereu spre o țintă și se rotește în jurul ei
+/// (ca tema laboratorului 5): mouse-ul ținut apăsat (clic stânga) și mișcat = rotirea, rotița = apropierea.
+/// Reflexia luminii (componenta speculară) depinde de poziția privitorului, deci merită să ne mișcăm.
+/// Poziția camerei ajunge în shadere ca uniforma uViewPos. Clasa este completă.
+/// </summary>
+public sealed class OrbitCamera
 {
-    public Vector3 Target { get; private set; } = new(0, 1, -2);
-    public float Distance { get; private set; } = 8f;
-    public float Azimuth { get; private set; } = 90f;
-    public float Elevation { get; private set; } = 15f;
-    public float MouseSensitivity = 0.2f;
-    public float RotationSpeed = 75f;
-    public float ZoomSpeed = 0.8f;
-    public override string Name => "Orbită";
+    public Vector3 Target = Vector3.Zero;
+    public float Yaw;                      // grade, în jurul axei Y (0 = camera pe axa +Z)
+    public float Pitch = 20.0f;            // grade, deasupra planului orizontal
+    public float Distance = 10.0f;
 
-    public override Vector3 Position
+    public float FieldOfView = 50.0f;      // FOV vertical, în grade (laboratorul 5)
+    public float Near = 0.1f;
+    public float Far = 200.0f;
+    public float AspectRatio { get; private set; } = 16.0f / 10.0f;
+
+    public const float MinPitch = -10.0f, MaxPitch = 85.0f;
+    public const float MinDistance = 2.0f, MaxDistance = 40.0f;
+
+    // Poziția inițială (Reset o readuce).
+    private Vector3 _homeTarget;
+    private float _homeYaw, _homePitch, _homeDistance;
+
+    /// <summary>Poziția camerei, calculată din unghiuri și distanță (coordonate sferice).</summary>
+    public Vector3 Position
     {
         get
         {
-            float a = MathHelper.DegreesToRadians(Azimuth);
-            float e = MathHelper.DegreesToRadians(Elevation);
-            return Target + Distance * new Vector3(MathF.Cos(e) * MathF.Cos(a),
-                MathF.Sin(e), MathF.Cos(e) * MathF.Sin(a));
+            float yaw = MathHelper.DegreesToRadians(Yaw), pitch = MathHelper.DegreesToRadians(Pitch);
+            var offset = new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw));
+            return Target + Distance * offset;
         }
     }
-    public override Vector3 Front => Vector3.Normalize(Target - Position);
-    public override Matrix4 ViewMatrix => Matrix4.LookAt(Position, Target, Vector3.UnitY);
 
-    public void SetFromFps(FpsCamera fps, float distance = 5f)
+    public Matrix4 ViewMatrix => Matrix4.LookAt(Position, Target, Vector3.UnitY);
+
+    public Matrix4 ProjectionMatrix =>
+        Matrix4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(FieldOfView), AspectRatio, Near, Far);
+
+    /// <summary>Așază camera în <paramref name="position"/>, privind spre <paramref name="target"/> (poziția de pornire a scenei).</summary>
+    public void LookFrom(Vector3 position, Vector3 target)
     {
-        Distance = distance;
-        Target = fps.Position + fps.Front * distance;
-        Vector3 outward = -fps.Front;
-        Elevation = Math.Clamp(MathHelper.RadiansToDegrees(MathF.Asin(outward.Y)), -89f, 89f);
-        Azimuth = MathHelper.RadiansToDegrees(MathF.Atan2(outward.Z, outward.X));
-        FieldOfView = fps.FieldOfView;
+        Vector3 d = position - target;
+        Target = target;
+        Distance = Math.Clamp(d.Length, MinDistance, MaxDistance);
+        Pitch = Math.Clamp(MathHelper.RadiansToDegrees(MathF.Asin(d.Y / MathF.Max(d.Length, 1e-4f))), MinPitch, MaxPitch);
+        Yaw = MathHelper.RadiansToDegrees(MathF.Atan2(d.X, d.Z));
+        (_homeTarget, _homeYaw, _homePitch, _homeDistance) = (Target, Yaw, Pitch, Distance);
     }
 
-    public override void Update(KeyboardState keyboard, MouseState mouse, Vector2 mouseDelta, float dt)
+    /// <summary>Revine la poziția de pornire a scenei.</summary>
+    public void Reset() => (Target, Yaw, Pitch, Distance) = (_homeTarget, _homeYaw, _homePitch, _homeDistance);
+
+    /// <summary>Rotirea cu mouse-ul (deplasarea în pixeli) și apropierea cu rotița.</summary>
+    public void Update(Vector2 mouseDelta, bool dragging, float wheel)
     {
-        if (mouse.IsButtonDown(MouseButton.Left))
+        if (dragging)
         {
-            Azimuth -= mouseDelta.X * MouseSensitivity;
-            Elevation += mouseDelta.Y * MouseSensitivity;
+            Yaw -= mouseDelta.X * 0.3f;
+            Pitch = Math.Clamp(Pitch + mouseDelta.Y * 0.3f, MinPitch, MaxPitch);
         }
-        if (keyboard.IsKeyDown(Keys.Left)) Azimuth += RotationSpeed * dt;
-        if (keyboard.IsKeyDown(Keys.Right)) Azimuth -= RotationSpeed * dt;
-        if (keyboard.IsKeyDown(Keys.Up)) Elevation += RotationSpeed * dt;
-        if (keyboard.IsKeyDown(Keys.Down)) Elevation -= RotationSpeed * dt;
-        Elevation = Math.Clamp(Elevation, -89f, 89f);
-        Distance = Math.Clamp(Distance - mouse.ScrollDelta.Y * ZoomSpeed, 1f, 60f);
-
-        // Bonus: deplasarea țintei pe orizontală cu WASD.
-        Vector3 forward = Front;
-        forward.Y = 0;
-        forward = Vector3.Normalize(forward);
-        Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
-        Vector3 move = Vector3.Zero;
-        if (keyboard.IsKeyDown(Keys.W)) move += forward;
-        if (keyboard.IsKeyDown(Keys.S)) move -= forward;
-        if (keyboard.IsKeyDown(Keys.D)) move += right;
-        if (keyboard.IsKeyDown(Keys.A)) move -= right;
-        if (move.LengthSquared > 0) Target += Vector3.Normalize(move) * 3f * dt;
+        if (wheel != 0.0f)
+        {
+            Distance = Math.Clamp(Distance * MathF.Pow(0.9f, wheel), MinDistance, MaxDistance);
+        }
     }
 
-    public override void Reset()
+    /// <summary>Apelată din Game.OnResize. La minimizare (0 × 0) păstrăm aspectul vechi.</summary>
+    public void Resize(int width, int height)
     {
-        Target = new Vector3(0, 1, -2);
-        Distance = 8f;
-        Azimuth = 90f;
-        Elevation = 15f;
-        FieldOfView = 60f;
-    }
-
-    public override IEnumerable<string> Describe()
-    {
-        Vector3 p = Position;
-        yield return $"Țintă          : ({Target.X:F2}, {Target.Y:F2}, {Target.Z:F2})";
-        yield return $"Distanță       : {Distance:F2}";
-        yield return $"Azimut         : {Azimuth:F1}°";
-        yield return $"Elevație       : {Elevation:F1}°";
-        yield return $"Poziție        : ({p.X:F2}, {p.Y:F2}, {p.Z:F2})";
+        if (width > 0 && height > 0)
+        {
+            AspectRatio = width / (float)height;
+        }
     }
 }
