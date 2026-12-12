@@ -1,0 +1,15 @@
+Laborator EGC 08 — răspunsuri la întrebări
+
+P1. Fără max(dot(N,L),0), difuza devine negativă pe partea opusă luminii și scade din componenta ambientală, producând zone artificial întunecate. Cu L inversat, se luminează partea opusă sursei.
+
+P2. Pentru rotații, inversa transpusă coincide cu matricea rotației. Pentru scalare uniformă pozitivă, diferența este doar de lungime, eliminată prin normalize. Translația nu afectează partea 3×3. La scalarea neuniformă a lentilei este necesară inversa transpusă pentru a păstra perpendicularitatea.
+
+P3. Gouraud calculează speculara doar la vârfuri. Dacă pata îngustă cade între vârfuri, niciun vârf nu primește o reflexie puternică, iar interpolarea nu poate reconstitui maximul.
+
+P4. Normalele interpolate nu mai sunt unitare. Fără normalize, difuza se reduce în interiorul triunghiurilor unei sfere, iar speculara se deformează sau slăbește. Efectul este mai vizibil la o sferă cu puține fețe.
+
+P5. Vârfurile comune ale cubului primesc media normalelor fețelor, astfel că iluminarea sugerează o suprafață rotunjită. Pentru muchii dure, fiecare față trebuie să aibă propriile patru vârfuri (24 în total), cu normalele feței.
+
+P6. Ambientala aproximează iluminarea indirectă a mediului, nu contribuția directă a sursei punctiforme; de aceea atenuarea cu distanța se aplică numai difuzei și specularei.
+
+Tema A: Tab deschide piațeta; J aprinde/stinge succesiv felinarele; U comută lanterna. Săgețile reglează intensitatea lunii, unghiul și puterea spotului, coeficientul specular și exponentul. V afișează normalele, P pune timpul de joc în pauză, [ și ] schimbă viteza, I afișează starea și uniformele.
